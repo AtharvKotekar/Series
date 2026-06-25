@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="master">
+    <span class="logo">
+      <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+      Series
+    </span>
+    <label class="master-toggle">
+      <span id="master-state">On</span>
+      <input type="checkbox" class="switch" data-key="seriesMode" />
+    </label>
+  </div>
+
+  <div id="body" class="dimmable">
+    <section class="stats">
+      <div class="stat"><span id="stat-streak">0</span><label>Focus streak</label></div>
+      <div class="stat"><span id="stat-committed">0</span><label>Videos finished</label></div>
+    </section>
+
+    <section class="modes">
+      <label class="mode">
+        <span class="mode-text">
+          <span class="mode-title">Distraction-Free</span>
+          <span class="mode-desc">One video at a time. No feed, no Shorts, no "Up next".</span>
+        </span>
+        <input type="checkbox" class="switch" data-key="distractionFree" />
+      </label>
+
+      <div class="mode-block">
+        <label class="mode">
+          <span class="mode-text">
+            <span class="mode-title">Strict Mode</span>
+            <span class="mode-desc">Can't leave a video until you've watched enough. Survives refresh &amp; back.</span>
+          </span>
+          <input type="checkbox" class="switch" data-key="strictMode" />
+        </label>
+        <div class="mode-sub" id="strict-sub">
+          <span>Watch at least</span>
+          <span class="minwatch"><input type="number" id="minWatchMin" min="1" max="60" /> min</span>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <button id="reset" class="ghost">Reset learning data</button>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

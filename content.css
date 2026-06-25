@@ -1,0 +1,368 @@
+/* FocusTube — injected styles. Quiet, editorial, premium. */
+
+.ft-hidden { display: none !important; }
+
+:root {
+  --ft-font: -apple-system, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif;
+  --ft-ink: #0b0b0c;
+  --ft-sub: #6b6b70;
+  --ft-faint: #9a9aa0;
+  --ft-line: rgba(0, 0, 0, 0.08);
+  --ft-surface: #ffffff;
+  --ft-accent: #0b0b0c;
+}
+
+/* ---------------------------------------------------------------------------
+   Home spotlight — one thing at a time, presented well
+   --------------------------------------------------------------------------- */
+#ft-deck-overlay {
+  position: fixed;
+  inset: 56px 0 0 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+  background: var(--yt-spec-base-background, #fff);
+  font-family: var(--ft-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ft-spot {
+  width: min(560px, 96vw);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ft-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ft-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ft-ink);
+}
+.ft-logo svg { width: 15px; height: 15px; }
+.ft-top-right { display: inline-flex; align-items: center; gap: 12px; }
+.ft-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ft-faint);
+  font-variant-numeric: tabular-nums;
+}
+.ft-count i { font-style: normal; opacity: 0.5; margin: 0 1px; }
+
+.ft-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--ft-line);
+  background: var(--ft-surface);
+  color: var(--ft-sub);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.12s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.ft-iconbtn svg { width: 15px; height: 15px; }
+.ft-iconbtn:hover { color: var(--ft-ink); border-color: var(--ft-sub); }
+.ft-iconbtn:active { transform: scale(0.92) rotate(-25deg); }
+.ft-iconbtn-off { opacity: 0; pointer-events: none; }
+
+/* Hero thumbnail */
+.ft-hero {
+  display: block;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  overflow: hidden;
+  text-decoration: none;
+  background: #000;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 24px 60px -16px rgba(0, 0, 0, 0.4);
+  transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.3s ease;
+  animation: ft-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ft-hero:hover { transform: translateY(-4px); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 32px 70px -18px rgba(0, 0, 0, 0.48); }
+.ft-hero-img { position: absolute; inset: 0; background-size: cover; background-position: center; }
+
+.ft-tag {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 6px 10px;
+  border-radius: 9px;
+}
+.ft-tag svg { width: 13px; height: 13px; }
+.ft-dur {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+.ft-hero-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.ft-hero-play svg { width: 34px; height: 34px; filter: drop-shadow(0 3px 16px rgba(0, 0, 0, 0.6)); margin-left: 4px; }
+.ft-hero:hover .ft-hero-play { opacity: 1; }
+
+/* Meta */
+.ft-hero-meta { animation: ft-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both; }
+.ft-hero-title {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--ft-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ft-hero-channel { margin: 8px 0 0; font-size: 14px; color: var(--ft-sub); font-weight: 500; }
+
+/* Insight block — what it's about + a real viewer's take */
+.ft-hero-fact {
+  margin: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 1.2em;
+}
+.ft-hero-fact:empty { margin: 0; min-height: 0; }
+.ft-fact-loading { color: var(--ft-faint); font-style: italic; font-size: 14px; }
+.ft-fact-body {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 450;
+  color: var(--ft-ink);
+  letter-spacing: -0.01em;
+}
+.ft-fact-quote {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ft-sub);
+  padding-left: 11px;
+  border-left: 2px solid var(--ft-line);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Actions */
+.ft-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  animation: ft-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s both;
+}
+.ft-watch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  text-decoration: none;
+  padding: 15px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #fff;
+  background: var(--ft-accent);
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.ft-watch.ft-inline { width: auto; padding: 12px 24px; }
+.ft-watch svg { width: 16px; height: 16px; }
+.ft-watch:hover { opacity: 0.88; }
+.ft-watch:active { transform: scale(0.99); }
+.ft-pass {
+  background: none;
+  border: none;
+  font-family: var(--ft-font);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ft-sub);
+  cursor: pointer;
+  padding: 10px;
+}
+.ft-pass:hover { color: var(--ft-ink); }
+
+.ft-hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--ft-faint);
+  animation: ft-rise 0.5s ease 0.18s both;
+}
+.ft-hint kbd {
+  font-family: var(--ft-font);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ft-sub);
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--ft-line);
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.ft-hint-strict { display: block; margin-top: 8px; color: var(--ft-sub); font-weight: 500; }
+
+/* States */
+.ft-state { text-align: center; color: var(--ft-sub); font-size: 15px; font-weight: 500; line-height: 1.8; }
+.ft-state p { margin: 0 0 8px; }
+.ft-spinner {
+  width: 26px; height: 26px;
+  margin: 0 auto 16px;
+  border: 2.5px solid var(--ft-line);
+  border-top-color: var(--ft-sub);
+  border-radius: 50%;
+  animation: ft-spin 0.7s linear infinite;
+}
+
+@keyframes ft-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ft-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------------------
+   Strict Mode — focus lock bar
+   --------------------------------------------------------------------------- */
+#ft-lock {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px 10px 14px;
+  background: rgba(18, 18, 20, 0.92);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  box-shadow: 0 12px 40px -8px rgba(0, 0, 0, 0.6);
+  font-family: var(--ft-font);
+  font-size: 13.5px;
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  max-width: 92vw;
+}
+/* In fullscreen, hide the lock bar entirely — nothing but the video. The
+   commitment is still enforced; it just gets out of your sight. */
+html.ft-fs #ft-lock { display: none !important; }
+
+#ft-lock.ft-flash { animation: ft-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes ft-shake {
+  10%, 90% { transform: translateX(calc(-50% - 1px)); }
+  20%, 80% { transform: translateX(calc(-50% + 2px)); }
+  30%, 50%, 70% { transform: translateX(calc(-50% - 6px)); }
+  40%, 60% { transform: translateX(calc(-50% + 6px)); }
+}
+
+.ft-ring { position: relative; width: 32px; height: 32px; flex: none; }
+.ft-ring svg { width: 32px; height: 32px; transform: rotate(-90deg); }
+.ft-ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.14); stroke-width: 2.5; }
+.ft-ring-fg { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; transition: stroke-dashoffset 0.4s ease; }
+.ft-ring-ic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.ft-ring-ic svg { width: 14px; height: 14px; transform: none; color: #fff; }
+
+.ft-lock-text { white-space: nowrap; letter-spacing: -0.01em; }
+.ft-lock-text b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ft-lock-ic { display: inline-flex; }
+.ft-lock-ic svg { width: 20px; height: 20px; }
+.ft-lock-ic.ok { color: #38d27a; }
+
+.ft-lock-go {
+  display: inline-flex; align-items: center; gap: 3px;
+  text-decoration: none; color: #0b0b0c; background: #fff;
+  padding: 8px 14px; border-radius: 11px; font-weight: 600;
+}
+.ft-lock-go svg { width: 15px; height: 15px; }
+.ft-lock-go.ghost { background: rgba(255, 255, 255, 0.12); color: #f4f4f5; }
+.ft-lock-go:hover { opacity: 0.9; }
+
+.ft-lock-abandon {
+  position: relative; overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent; color: rgba(255, 255, 255, 0.62);
+  border-radius: 11px; padding: 8px 14px;
+  font-family: var(--ft-font); font-size: 12.5px; font-weight: 500;
+  cursor: pointer; user-select: none;
+}
+.ft-lock-abandon:hover { color: rgba(255, 255, 255, 0.85); }
+.ft-abandon-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: #e0294e; z-index: 0; }
+.ft-abandon-label { position: relative; z-index: 1; }
+
+/* ---------------------------------------------------------------------------
+   Distraction-Free — hide everything but the spotlight/player and search
+   --------------------------------------------------------------------------- */
+html.ft-blank ytd-mini-guide-renderer,
+html.ft-blank tp-yt-app-drawer#guide,
+html.ft-blank #guide-button,
+html.ft-blank ytd-masthead #end #buttons,
+html.ft-blank ytd-masthead ytd-notification-topbar-button-renderer,
+html.ft-blank ytd-watch-next-secondary-results-renderer,
+html.ft-blank #secondary.ytd-watch-flexy,
+html.ft-blank #related,
+html.ft-blank ytd-merch-shelf-renderer,
+html.ft-blank #chat,
+html.ft-blank ytd-reel-shelf-renderer,
+html.ft-blank ytd-rich-shelf-renderer[is-shorts],
+html.ft-blank #chips-content,
+html.ft-blank ytd-feed-filter-chip-bar-renderer {
+  display: none !important;
+}
+html.ft-blank #primary.ytd-watch-flexy { margin: 0 auto !important; }
+
+/* ---------------------------------------------------------------------------
+   Dark mode
+   --------------------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ft-ink: #f3f3f4;
+    --ft-sub: #9a9aa0;
+    --ft-faint: #76767c;
+    --ft-line: rgba(255, 255, 255, 0.1);
+    --ft-surface: #1b1b1d;
+    --ft-accent: #f3f3f4;
+  }
+  #ft-deck-overlay { background: #0f0f0f; }
+  .ft-watch { color: #0b0b0c; }
+  .ft-hint kbd { background: rgba(255, 255, 255, 0.06); }
+}
