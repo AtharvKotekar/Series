@@ -56,6 +56,7 @@ $("#reset").addEventListener("click", async () => {
     currentCard: null,
     seenIds: [],
     insights: {},
+    watchLater: [],
   });
   load();
 });

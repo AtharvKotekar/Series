@@ -18,7 +18,9 @@ const DEFAULTS = {
   commitment: null,
   resolvedVideoId: null,
   currentCard: null,
-  seenIds: []
+  seenIds: [],
+  watchLater: [],
+  lastRefreshAt: 0
 };
 
 async function ensureDefaults() {

@@ -135,15 +135,100 @@
   let currentCard = null;     // PERSISTED: the pinned spotlight card (survives refresh/tabs)
   const seenIds = new Set();  // PERSISTED: videos already shown / skipped / opened
   let skipHistory = [];       // recently skipped cards, for undo (this session)
+  let watchLater = [];        // PERSISTED: saved-for-later cards
+  let viewingSaved = false;   // showing the saved list instead of the spotlight
+  let lastRefreshAt = 0;      // PERSISTED: throttle the manual refresh button
+  const REFRESH_COOLDOWN = 6000;
 
   async function loadSpotlightState() {
-    const { currentCard: cc, seenIds: s } = await store.get(["currentCard", "seenIds"]);
+    const { currentCard: cc, seenIds: s, watchLater: w, lastRefreshAt: lr } =
+      await store.get(["currentCard", "seenIds", "watchLater", "lastRefreshAt"]);
     currentCard = cc || null;
     (Array.isArray(s) ? s : []).forEach((id) => seenIds.add(id));
+    watchLater = Array.isArray(w) ? w : [];
+    lastRefreshAt = lr || 0;
   }
 
   async function persistSpotlight() {
-    await store.set({ currentCard, seenIds: [...seenIds].slice(-300) });
+    await store.set({ currentCard, seenIds: [...seenIds].slice(-300), watchLater });
+  }
+
+  const isSaved = (id) => watchLater.some((c) => c.videoId === id);
+
+  async function toggleSave(card) {
+    if (isSaved(card.videoId)) {
+      watchLater = watchLater.filter((c) => c.videoId !== card.videoId);
+      await persistSpotlight();
+      renderDeck();
+      toast("Removed from your list");
+      return;
+    }
+    watchLater.unshift({
+      videoId: card.videoId, title: card.title, channel: card.channel,
+      thumb: card.thumb, listId: card.listId || "", durationSec: card.durationSec || 0,
+      isPlaylist: !!card.isPlaylist,
+    });
+    await persistSpotlight();
+    renderDeck();
+    // Also add to the user's real YouTube Watch Later (uses their logged-in session).
+    const ok = await ytAddToWatchLater(card.videoId);
+    toast(ok ? "Saved to Watch Later" : "Saved to your list");
+  }
+
+  // --- Add to the real YouTube "Watch Later" via YouTube's own session -------
+  function getCookie(name) {
+    const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]+)"));
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+  async function sha1Hex(str) {
+    const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(str));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function ytConfig() {
+    const html = document.documentElement.innerHTML;
+    const key = (html.match(/"INNERTUBE_API_KEY":"([^"]+)"/) || [])[1];
+    const ver = (html.match(/"INNERTUBE_CONTEXT_CLIENT_VERSION":"([^"]+)"/) ||
+                 html.match(/"clientVersion":"([^"]+)"/) || [])[1];
+    return { key, ver };
+  }
+  async function ytAddToWatchLater(videoId) {
+    try {
+      const sapisid = getCookie("SAPISID") || getCookie("__Secure-3PAPISID");
+      const { key, ver } = ytConfig();
+      if (!sapisid || !key) return false; // not logged in / couldn't read config
+      const origin = "https://www.youtube.com";
+      const ts = Math.floor(Date.now() / 1000);
+      const auth = `SAPISIDHASH ${ts}_${await sha1Hex(`${ts} ${sapisid} ${origin}`)}`;
+      const r = await fetch(`${origin}/youtubei/v1/browse/edit_playlist?key=${key}`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: auth,
+          "X-Origin": origin,
+          "X-Goog-AuthUser": "0",
+        },
+        body: JSON.stringify({
+          context: { client: { clientName: "WEB", clientVersion: ver || "2.20240101.00.00" } },
+          playlistId: "WL",
+          actions: [{ action: "ACTION_ADD_VIDEO", addedVideoId: videoId }],
+        }),
+      });
+      return r.ok;
+    } catch (e) {
+      console.warn("[Series] Watch Later add failed:", e);
+      return false;
+    }
+  }
+
+  // YouTube-style toast (dark pill, bottom-left).
+  function toast(msg) {
+    let t = document.getElementById("ft-toast");
+    if (!t) { t = document.createElement("div"); t.id = "ft-toast"; document.documentElement.appendChild(t); }
+    t.textContent = msg;
+    t.classList.add("ft-show");
+    clearTimeout(t._h);
+    t._h = setTimeout(() => t.classList.remove("ft-show"), 2600);
   }
 
   function ensureCurrent() {
@@ -219,9 +304,12 @@
   }
 
   // Explicit "give me a fresh feed" — drop the pin and reload to pull new recs.
+  // Throttled so it can't be spammed (bad UX + hammers YouTube).
   async function refreshFeed() {
+    if (Date.now() - lastRefreshAt < REFRESH_COOLDOWN) return;
+    lastRefreshAt = Date.now();
     currentCard = null;
-    await store.set({ currentCard: null });
+    await store.set({ currentCard: null, lastRefreshAt });
     location.reload();
   }
 
@@ -284,18 +372,25 @@
       return;
     }
 
+    if (viewingSaved) { renderSaved(); return; }
+    previewing = false; // fresh card, no stale preview state
+
     const c = currentCard;
     renderedId = c.videoId;
     const url = `/watch?v=${c.videoId}${c.listId ? `&list=${c.listId}` : ""}`;
     const canUndo = skipHistory.length > 0;
+    const saved = isSaved(c.videoId);
+    const refreshCooling = Date.now() - lastRefreshAt < REFRESH_COOLDOWN;
 
     deckEl.innerHTML = `
       <div class="ft-spot">
         <div class="ft-top">
           <span class="ft-logo">${ICON.play}<span>Series</span></span>
           <span class="ft-top-right">
+            ${watchLater.length ? `<button class="ft-saved-link" id="ft-saved">Saved · ${watchLater.length}</button>` : ""}
+            <button class="ft-iconbtn ${saved ? "ft-iconbtn-on" : ""}" id="ft-bookmark" title="Save to Watch Later (S)" aria-label="Save to Watch Later">${saved ? ICON.bookmarkFill : ICON.bookmark}</button>
             <button class="ft-iconbtn ${canUndo ? "" : "ft-iconbtn-off"}" id="ft-undo" title="Undo skip (U)" aria-label="Undo last skip">${ICON.undo}</button>
-            <button class="ft-iconbtn" id="ft-refresh" title="Fresh feed (R)" aria-label="Refresh feed">${ICON.refresh}</button>
+            <button class="ft-iconbtn ${refreshCooling ? "ft-iconbtn-cooling" : ""}" id="ft-refresh" title="Fresh feed (R)" aria-label="Refresh feed">${ICON.refresh}</button>
           </span>
         </div>
 
@@ -319,7 +414,7 @@
         </div>
 
         <div class="ft-hint">
-          <kbd>Enter</kbd> watch · <kbd>→</kbd> skip · <kbd>U</kbd> undo · <kbd>R</kbd> refresh${
+          <kbd>Enter</kbd> watch · <kbd>→</kbd> skip · <kbd>S</kbd> save · <kbd>U</kbd> undo${
             SETTINGS.strictMode ? '<span class="ft-hint-strict">Open a video and you\'re locked in until it\'s done.</span>' : ""
           }
         </div>
@@ -329,15 +424,107 @@
     const heroEl = deckEl.querySelector(".ft-hero");
     const open = (e) => { e.preventDefault(); openCurrent(c); };
     if (watchEl) watchEl.onclick = open;
-    if (heroEl) heroEl.onclick = open;
+    if (heroEl) wireHover(heroEl, c, open); // hover = preview, click = open
     const passBtn = deckEl.querySelector("#ft-pass");
     if (passBtn) passBtn.onclick = (e) => { e.preventDefault(); passCard(); };
     const undoBtn = deckEl.querySelector("#ft-undo");
     if (undoBtn) undoBtn.onclick = (e) => { e.preventDefault(); undoSkip(); };
     const refreshBtn = deckEl.querySelector("#ft-refresh");
     if (refreshBtn) refreshBtn.onclick = (e) => { e.preventDefault(); refreshFeed(); };
+    // Re-enable the refresh button once its cooldown passes.
+    if (refreshCooling) setTimeout(() => { if (renderedId === c.videoId) renderDeck(); }, REFRESH_COOLDOWN - (Date.now() - lastRefreshAt) + 50);
+    const bm = deckEl.querySelector("#ft-bookmark");
+    if (bm) bm.onclick = (e) => { e.preventDefault(); toggleSave(c); };
+    const sv = deckEl.querySelector("#ft-saved");
+    if (sv) sv.onclick = (e) => { e.preventDefault(); viewingSaved = true; renderedId = "__saved__"; renderDeck(); };
 
     loadTeaser(c);
+  }
+
+  // ---- Saved list (Watch Later) view ----------------------------------------
+  function renderSaved() {
+    renderedId = "__saved__";
+    const rows = watchLater.length
+      ? watchLater.map((c, i) => `
+          <div class="ft-saved-row" data-i="${i}">
+            <a class="ft-saved-thumb" href="/watch?v=${c.videoId}${c.listId ? `&list=${c.listId}` : ""}" data-open="${i}" style="background-image:url('${c.thumb}')">
+              ${c.durationSec ? `<span class="ft-dur">${fmtDur(c.durationSec)}</span>` : ""}
+            </a>
+            <div class="ft-saved-meta">
+              <div class="ft-saved-title">${escapeHtml(c.title)}</div>
+              <div class="ft-saved-ch">${escapeHtml(c.channel)}</div>
+            </div>
+            <button class="ft-iconbtn ft-saved-x" data-remove="${i}" title="Remove" aria-label="Remove">${ICON.close}</button>
+          </div>`).join("")
+      : `<div class="ft-state"><p>Nothing saved yet.</p><p class="ft-sub-note">Press <kbd>S</kbd> or the bookmark on a card to save it for later.</p></div>`;
+
+    deckEl.innerHTML = `
+      <div class="ft-spot ft-spot-saved">
+        <div class="ft-top">
+          <span class="ft-logo">${ICON.play}<span>Saved</span></span>
+          <button class="ft-iconbtn" id="ft-saved-close" title="Back" aria-label="Back">${ICON.close}</button>
+        </div>
+        <div class="ft-saved-list">${rows}</div>
+        <a class="ft-saved-foot" href="/playlist?list=WL">Open Watch Later on YouTube${ICON.arrow}</a>
+      </div>`;
+
+    deckEl.querySelector("#ft-saved-close").onclick = () => { viewingSaved = false; renderedId = null; renderDeck(); };
+    deckEl.querySelectorAll("[data-open]").forEach((a) => {
+      a.onclick = (e) => { e.preventDefault(); const c = watchLater[+a.dataset.open]; if (c) openSaved(c); };
+    });
+    deckEl.querySelectorAll("[data-remove]").forEach((b) => {
+      b.onclick = async (e) => {
+        e.preventDefault();
+        watchLater.splice(+b.dataset.remove, 1);
+        await persistSpotlight();
+        renderSaved();
+      };
+    });
+  }
+
+  function openSaved(card) {
+    location.href = `/watch?v=${card.videoId}${card.listId ? `&list=${card.listId}` : ""}`;
+  }
+
+  // ---- Hover-to-preview (YouTube-style): muted, looping, plays in the
+  // thumbnail after a brief hover; stops when the cursor leaves. Click opens.
+  let hoverTimer = null, previewing = false, previewMuted = true;
+  function wireHover(heroEl, card, openFn) {
+    heroEl.addEventListener("click", openFn);
+    heroEl.addEventListener("mouseenter", () => {
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => { startPreview(card); previewing = true; }, 450);
+    });
+    heroEl.addEventListener("mouseleave", () => {
+      clearTimeout(hoverTimer);
+      if (previewing) { stopPreview(); previewing = false; }
+    });
+  }
+
+  function startPreview(card) {
+    const img = deckEl?.querySelector(".ft-hero-img");
+    if (!img || img.querySelector(".ft-preview")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "ft-preview";
+    // loop=1 + playlist=<id> makes a single video loop endlessly.
+    wrap.innerHTML = `
+      <iframe allow="autoplay; encrypted-media" frameborder="0"
+        src="https://www.youtube-nocookie.com/embed/${card.videoId}?autoplay=1&mute=${previewMuted ? 1 : 0}&controls=0&modestbranding=1&rel=0&playsinline=1&loop=1&playlist=${card.videoId}&enablejsapi=1"></iframe>
+      <button class="ft-mute" title="Mute / unmute">${previewMuted ? ICON.muted : ICON.sound}</button>`;
+    const mute = wrap.querySelector(".ft-mute");
+    const iframe = wrap.querySelector("iframe");
+    mute.addEventListener("click", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      previewMuted = !previewMuted;
+      iframe.contentWindow.postMessage(
+        JSON.stringify({ event: "command", func: previewMuted ? "mute" : "unMute", args: [] }), "*");
+      mute.innerHTML = previewMuted ? ICON.muted : ICON.sound;
+    });
+    img.appendChild(wrap);
+  }
+
+  function stopPreview() {
+    deckEl?.querySelector(".ft-preview")?.remove();
   }
 
   // Insight: "what's this about / why watch", from description + transcript +
@@ -398,6 +585,11 @@
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     const key = e.key.toLowerCase();
+    // While viewing the saved list, only Escape (close) applies.
+    if (viewingSaved) {
+      if (e.key === "Escape") { e.preventDefault(); viewingSaved = false; renderedId = null; renderDeck(); }
+      return;
+    }
     if ((e.key === "ArrowLeft" || key === "u") && skipHistory.length) {
       e.preventDefault();
       undoSkip();
@@ -411,6 +603,9 @@
     } else if (e.key === "ArrowRight" || key === "n") {
       e.preventDefault();
       passCard();
+    } else if (key === "s") {
+      e.preventDefault();
+      toggleSave(currentCard);
     }
   }
 
@@ -620,6 +815,11 @@
     arrow: lucide('<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'),
     undo: lucide('<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'),
     refresh: lucide('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/>'),
+    bookmark: lucide('<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/>'),
+    bookmarkFill: lucide('<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/>', 'fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"'),
+    sound: lucide('<path d="M11 4.7 6 9H2v6h4l5 4.3z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19.5 5a9 9 0 0 1 0 14"/>'),
+    muted: lucide('<path d="M11 4.7 6 9H2v6h4l5 4.3z"/><path d="m23 9-6 6"/><path d="m17 9 6 6"/>'),
+    close: lucide('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
   };
 
   // ---------------------------------------------------------------------------
