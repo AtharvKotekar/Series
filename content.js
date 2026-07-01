@@ -18,6 +18,7 @@
     seriesMode: true,        // master on/off
     distractionFree: true,   // single-video home + hide up-next/shorts + blank canvas
     strictMode: false,       // commitment lock
+    killThumbnails: false,   // replace thumbnail with an AI "what's inside" blurb
     autoNext: true,
     minWatchMin: 10, minWatchPct: 0.8,
     skipThreshold: 0.3, likeThreshold: 0.7,
@@ -373,7 +374,6 @@
     }
 
     if (viewingSaved) { renderSaved(); return; }
-    previewing = false; // fresh card, no stale preview state
 
     const c = currentCard;
     renderedId = c.videoId;
@@ -394,13 +394,24 @@
           </span>
         </div>
 
+        ${SETTINGS.killThumbnails ? `
+        <a class="ft-hero ft-hero-text" href="${url}" aria-label="${escapeHtml(c.title)}">
+          <div class="ft-textcard">
+            <span class="ft-textcard-label">${ICON.play}what's inside</span>
+            <div class="ft-textcard-body" id="ft-textcard-body">Reading what's in this one…</div>
+            <div class="ft-textcard-foot">
+              ${c.isPlaylist ? `<span class="ft-textcard-tag">Playlist</span>` : ""}
+              ${c.durationSec ? `<span class="ft-textcard-dur">${fmtDur(c.durationSec)}</span>` : ""}
+            </div>
+          </div>
+        </a>` : `
         <a class="ft-hero" href="${url}" aria-label="${escapeHtml(c.title)}">
           <div class="ft-hero-img" style="background-image:url('${c.thumb}')">
             ${c.isPlaylist ? `<span class="ft-tag">${ICON.stack}Playlist</span>` : ""}
             ${c.durationSec ? `<span class="ft-dur">${fmtDur(c.durationSec)}</span>` : ""}
             <span class="ft-hero-play">${ICON.play}</span>
           </div>
-        </a>
+        </a>`}
 
         <div class="ft-hero-meta">
           <h1 class="ft-hero-title">${escapeHtml(c.title)}</h1>
@@ -424,7 +435,7 @@
     const heroEl = deckEl.querySelector(".ft-hero");
     const open = (e) => { e.preventDefault(); openCurrent(c); };
     if (watchEl) watchEl.onclick = open;
-    if (heroEl) wireHover(heroEl, c, open); // hover = preview, click = open
+    if (heroEl) heroEl.onclick = open;
     const passBtn = deckEl.querySelector("#ft-pass");
     if (passBtn) passBtn.onclick = (e) => { e.preventDefault(); passCard(); };
     const undoBtn = deckEl.querySelector("#ft-undo");
@@ -486,47 +497,6 @@
     location.href = `/watch?v=${card.videoId}${card.listId ? `&list=${card.listId}` : ""}`;
   }
 
-  // ---- Hover-to-preview (YouTube-style): muted, looping, plays in the
-  // thumbnail after a brief hover; stops when the cursor leaves. Click opens.
-  let hoverTimer = null, previewing = false, previewMuted = true;
-  function wireHover(heroEl, card, openFn) {
-    heroEl.addEventListener("click", openFn);
-    heroEl.addEventListener("mouseenter", () => {
-      clearTimeout(hoverTimer);
-      hoverTimer = setTimeout(() => { startPreview(card); previewing = true; }, 450);
-    });
-    heroEl.addEventListener("mouseleave", () => {
-      clearTimeout(hoverTimer);
-      if (previewing) { stopPreview(); previewing = false; }
-    });
-  }
-
-  function startPreview(card) {
-    const img = deckEl?.querySelector(".ft-hero-img");
-    if (!img || img.querySelector(".ft-preview")) return;
-    const wrap = document.createElement("div");
-    wrap.className = "ft-preview";
-    // loop=1 + playlist=<id> makes a single video loop endlessly.
-    wrap.innerHTML = `
-      <iframe allow="autoplay; encrypted-media" frameborder="0"
-        src="https://www.youtube-nocookie.com/embed/${card.videoId}?autoplay=1&mute=${previewMuted ? 1 : 0}&controls=0&modestbranding=1&rel=0&playsinline=1&loop=1&playlist=${card.videoId}&enablejsapi=1"></iframe>
-      <button class="ft-mute" title="Mute / unmute">${previewMuted ? ICON.muted : ICON.sound}</button>`;
-    const mute = wrap.querySelector(".ft-mute");
-    const iframe = wrap.querySelector("iframe");
-    mute.addEventListener("click", (e) => {
-      e.stopPropagation(); e.preventDefault();
-      previewMuted = !previewMuted;
-      iframe.contentWindow.postMessage(
-        JSON.stringify({ event: "command", func: previewMuted ? "mute" : "unMute", args: [] }), "*");
-      mute.innerHTML = previewMuted ? ICON.muted : ICON.sound;
-    });
-    img.appendChild(wrap);
-  }
-
-  function stopPreview() {
-    deckEl?.querySelector(".ft-preview")?.remove();
-  }
-
   // Insight: "what's this about / why watch", from description + transcript +
   // top comments. Free on-device AI when available; debounced; prefetches ahead.
   let insightTimer = null;
@@ -543,19 +513,41 @@
 
   async function loadTeaser(card) {
     const fact = deckEl?.querySelector("#ft-hero-fact");
-    if (!fact) return;
-    fact.className = "ft-hero-fact";
-    fact.textContent = ""; // stay quiet until there's a real write-up
+    if (fact) { fact.className = "ft-hero-fact"; fact.textContent = ""; }
 
     clearTimeout(insightTimer);
     insightTimer = setTimeout(() => {
       if (renderedId !== card.videoId) return; // user already moved on
       requestInsight(card, (resp) => {
-        if (!resp || (!resp.text && !resp.comment)) return hideFact(card.videoId);
-        paintFact(card.videoId, resp.text, resp.comment);
+        if (SETTINGS.killThumbnails) { paintTextCard(card.videoId, resp); return; }
+        const text = resp && resp.text, comment = resp && resp.comment;
+        if (!text && !comment) return hideFact(card.videoId);
+        paintFact(card.videoId, text, comment);
       });
       prefetchNext(); // warm the next couple of cards while they read this one
-    }, 450);
+    }, SETTINGS.killThumbnails ? 120 : 450);
+  }
+
+  // Text mode: the AI "what's inside" replaces the thumbnail as the decision driver.
+  function textModeMessage(reason) {
+    switch (reason) {
+      case "nokey": return "Add your OpenAI key in the popup to turn on Text mode.";
+      case "nosource": return "No transcript or description available for this video.";
+      case "aierror": return "Couldn't reach the AI — check your OpenAI key (details in the console).";
+      default: return "Couldn't summarize this one.";
+    }
+  }
+  function paintTextCard(videoId, resp) {
+    if (renderedId !== videoId) return;
+    const text = resp && resp.text;
+    const comment = resp && resp.comment;
+    const body = deckEl?.querySelector("#ft-textcard-body");
+    if (body) {
+      body.textContent = text || textModeMessage(resp && resp.reason);
+      body.classList.toggle("ft-textcard-empty", !text);
+    }
+    const fact = deckEl?.querySelector("#ft-hero-fact");
+    if (fact) fact.innerHTML = comment ? `<span class="ft-fact-quote">“${escapeHtml(comment)}”</span>` : "";
   }
 
   // Fire-and-forget: ask the worker to compute+cache insights for upcoming cards.
@@ -951,24 +943,12 @@
     await markResolved(vid); // don't re-lock this video on the next timeupdate
     const { stats = {} } = await store.get("stats");
     stats.committed = (stats.committed || 0) + 1;
-    stats.streak = (stats.streak || 0) + 1;
     await store.set({ stats });
-    showFinal("done");
-  }
-
-  async function giveUp() {
-    // Breaking a commitment resets the streak — loss aversion is the lever.
-    const vid = commitment?.videoId;
-    await clearCommitment();
-    await markResolved(vid); // critical: stops the instant re-lock on next timeupdate
-    const { stats = {} } = await store.get("stats");
-    stats.streak = 0;
-    await store.set({ stats });
-    showFinal("gaveup");
+    showFinal();
   }
 
   // --- Lock bar rendering: build the structure ONCE per mode, then patch -------
-  let lockMode = null; // "count" | "done" | "gaveup"
+  let lockMode = null; // "count" | "done"
   const R = 13, CIRC = 2 * Math.PI * R;
 
   function mountCountdown() {
@@ -982,12 +962,7 @@
         </svg>
         <span class="ft-ring-ic">${ICON.lock}</span>
       </span>
-      <span class="ft-lock-text" id="ft-lock-text">Starting your focus session…</span>
-      <button class="ft-lock-abandon" id="ft-abandon" type="button">
-        <span class="ft-abandon-fill"></span>
-        <span class="ft-abandon-label">Hold to give up</span>
-      </button>`;
-    wireAbandon(bar.querySelector("#ft-abandon"));
+      <span class="ft-lock-text" id="ft-lock-text">Starting your focus session…</span>`;
     lockMode = "count";
   }
 
@@ -1007,42 +982,14 @@
     }
   }
 
-  function showFinal(kind) {
+  function showFinal() {
     const bar = ensureLockBar();
-    if (kind === "done") {
-      bar.className = "ft-released";
-      bar.innerHTML = `
-        <span class="ft-lock-ic ok">${ICON.check}</span>
-        <span class="ft-lock-text"><b>Done.</b> You finished what you started.</span>
-        <a class="ft-lock-go" href="/">Next${ICON.arrow}</a>`;
-    } else {
-      bar.className = "ft-gaveup";
-      bar.innerHTML = `
-        <span class="ft-lock-text">Commitment released. Streak reset to 0.</span>
-        <a class="ft-lock-go ghost" href="/">Leave${ICON.arrow}</a>`;
-    }
-    lockMode = kind;
-  }
-
-  // Hold-to-give-up: deliberate friction so bailing is a choice, not a reflex.
-  function wireAbandon(btn) {
-    if (!btn) return;
-    const fill = btn.querySelector(".ft-abandon-fill");
-    const HOLD_MS = 3000;
-    let start = 0, raf = 0, held = false;
-    const tick = () => {
-      const pct = Math.min(1, (performance.now() - start) / HOLD_MS);
-      fill.style.width = `${pct * 100}%`;
-      if (pct >= 1) { held = true; giveUp(); return; }
-      raf = requestAnimationFrame(tick);
-    };
-    const begin = (e) => { e.preventDefault(); held = false; start = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
-    const cancel = () => { if (held) return; cancelAnimationFrame(raf); fill.style.width = "0%"; };
-    btn.addEventListener("mousedown", begin);
-    btn.addEventListener("touchstart", begin, { passive: false });
-    window.addEventListener("mouseup", cancel);
-    btn.addEventListener("mouseleave", cancel);
-    btn.addEventListener("touchend", cancel);
+    bar.className = "ft-released";
+    bar.innerHTML = `
+      <span class="ft-lock-ic ok">${ICON.check}</span>
+      <span class="ft-lock-text"><b>Done.</b> You finished what you started.</span>
+      <a class="ft-lock-go" href="/">Next${ICON.arrow}</a>`;
+    lockMode = "done";
   }
 
   // Guards: block in-app navigation away, plus a Back/popstate backstop.

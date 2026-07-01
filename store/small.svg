@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="440" viewBox="0 0 440 440">
+  <rect width="440" height="440" fill="#0f0f10"/>
+  <g transform="translate(0,80)">
+    <polygon points="200,72 200,116 242,94" fill="#ffffff"/>
+    <text x="220" y="170" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="48" letter-spacing="-1.5" fill="#ffffff">Series</text>
+    <text x="220" y="205" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="500" font-size="18" letter-spacing="0.2" fill="#9a9aa0">One video at a time.</text>
+  </g>
+</svg>

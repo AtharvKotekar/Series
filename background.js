@@ -6,6 +6,7 @@ const DEFAULTS = {
     seriesMode: true,      // master on/off
     distractionFree: true, // single-video home + hide up-next/shorts + blank canvas
     strictMode: false,     // commitment lock: must watch a minimum before moving on
+    killThumbnails: false, // replace thumbnails with an AI "what's inside" blurb
     autoNext: true,        // auto-advance through a playlist/series
     minWatchMin: 10,       // strict: minimum minutes before release...
     minWatchPct: 0.8,      // ...or this fraction of the video, whichever is shorter
@@ -55,10 +56,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 async function handleInsight({ videoId, title }) {
   try {
     const { settings = {}, insights = {} } = await chrome.storage.local.get(["settings", "insights"]);
-    // Only trust a cached entry if it actually has content — never get stuck on a
-    // previously-empty result.
+    // Only trust a cached entry if it has a real AI write-up — so a video cached
+    // before a key was added (comment-only) will retry now that the key exists.
     const cached = insights[videoId];
-    if (cached && (cached.text || cached.comment)) return cached;
+    if (cached && cached.text) return cached;
 
     const html = await fetchWatchHtml(videoId);
     const description = extractDescription(html);
@@ -68,29 +69,49 @@ async function handleInsight({ videoId, title }) {
     const source = buildSource(description, transcript, comments);
     let text = "";
     let backend = "none";
+    let lastError = "";
     if (source) {
-      text = await nanoSynthesize(title, source);
-      if (text) backend = "nano";
+      // Priority: your OpenAI key → on-device Nano → your Gemini key.
+      if (settings.openaiKey) {
+        try {
+          text = await openaiSummarize(settings.openaiKey, title, source);
+          if (text) backend = "openai";
+        } catch (e) {
+          lastError = String(e && e.message ? e.message : e);
+          console.warn("[Series] openai failed:", e);
+        }
+      }
+      if (!text) { text = await nanoSynthesize(title, source); if (text) backend = "nano"; }
       if (!text && settings.geminiKey) {
         try {
           text = await geminiSynthesize(settings.geminiKey, title, source);
           if (text) backend = "gemini";
         } catch (e) {
+          lastError = String(e && e.message ? e.message : e);
           console.warn("[Series] gemini failed:", e);
         }
       }
       // No raw-description fallback — show a real AI write-up or nothing at all.
     }
 
+    // Precise reason so the UI can say what actually went wrong.
+    let reason = "";
+    if (!text) {
+      if (!source) reason = "nosource";
+      else if (lastError) reason = "aierror";
+      else if (!settings.openaiKey && !settings.geminiKey) reason = "nokey";
+      else reason = "empty";
+    }
+
     console.debug(
       `[Series] insight ${videoId}: desc=${description.length} transcript=${transcript.length} ` +
-      `comments=${comments.length} → ${backend}, text=${text.length}`
+      `comments=${comments.length} hasKey=${!!settings.openaiKey} → ${backend}, text=${text.length}${reason ? " reason=" + reason : ""}${lastError ? " err=" + lastError : ""}`
     );
 
-    const result = { text, comment: topComment };
-    // Don't cache empties — let it retry next time.
-    if (text || topComment) {
-      insights[videoId] = result;
+    const result = { text, comment: topComment, reason, error: lastError };
+    // Cache only when we got a real write-up — otherwise always retry.
+    if (text) {
+      insights[videoId] = { text, comment: topComment };
       const ids = Object.keys(insights);
       if (ids.length > 400) delete insights[ids[0]];
       await chrome.storage.local.set({ insights });
@@ -103,8 +124,10 @@ async function handleInsight({ videoId, title }) {
 }
 
 // --- Source gathering (all from youtube.com — free, no key) -----------------
+// Send the user's cookies (credentials: include) so YouTube returns the full
+// page with description + caption tracks, not a stripped/consent page.
 async function fetchWatchHtml(videoId) {
-  const r = await fetch(`https://www.youtube.com/watch?v=${videoId}`, { credentials: "omit" });
+  const r = await fetch(`https://www.youtube.com/watch?v=${videoId}`, { credentials: "include" });
   return r.text();
 }
 
@@ -258,6 +281,27 @@ async function nanoSynthesize(title, source) {
     console.warn("[Series] on-device AI failed:", e);
     return "";
   }
+}
+
+// OpenAI (bring-your-own-key) — fast, cheap model. Called from the worker so the
+// key/request never touches the page.
+async function openaiSummarize(key, title, source) {
+  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+    body: JSON.stringify({
+      model: "gpt-4o-mini",
+      temperature: 0.4,
+      max_tokens: 180,
+      messages: [
+        { role: "system", content: SYS_PROMPT },
+        { role: "user", content: `Title: ${title}\n\nMaterial:\n${source.slice(0, 6000)}` },
+      ],
+    }),
+  });
+  if (!r.ok) throw new Error("OpenAI " + r.status);
+  const j = await r.json();
+  return (j?.choices?.[0]?.message?.content || "").trim();
 }
 
 async function geminiSynthesize(key, title, source) {

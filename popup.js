@@ -6,8 +6,7 @@ async function load() {
   const { settings = {}, channels = {}, stats = { liked: 0, skipped: 0, totalWatchedSec: 0 } } =
     await chrome.storage.local.get(["settings", "channels", "stats"]);
 
-  // Stats — focus streak + videos finished (committed or watched in full)
-  $("#stat-streak").textContent = stats.streak || 0;
+  // Stats — videos actually finished (committed or watched in full)
   $("#stat-committed").textContent = Math.max(stats.committed || 0, stats.liked || 0);
 
   // Toggles. strictMode defaults OFF; the rest default ON.
@@ -39,6 +38,26 @@ async function load() {
     };
   }
 
+  // OpenAI key (for Text mode)
+  const oaInput = $("#openaiKey");
+  const oaStatus = $("#openai-status");
+  if (oaInput) {
+    oaInput.value = settings.openaiKey || "";
+    const reflect = () => {
+      const has = !!oaInput.value.trim();
+      oaStatus.textContent = has ? "Saved" : "";
+      oaStatus.className = "keyfield-badge" + (has ? " ok" : "");
+    };
+    reflect();
+    const save = async () => {
+      const { settings: cur = {} } = await chrome.storage.local.get("settings");
+      cur.openaiKey = oaInput.value.trim();
+      await chrome.storage.local.set({ settings: cur });
+      reflect();
+    };
+    oaInput.addEventListener("change", save);
+    oaInput.addEventListener("blur", save);
+  }
 }
 
 function reflectMaster(on) {

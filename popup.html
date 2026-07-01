@@ -19,8 +19,7 @@
 
   <div id="body" class="dimmable">
     <section class="stats">
-      <div class="stat"><span id="stat-streak">0</span><label>Focus streak</label></div>
-      <div class="stat"><span id="stat-committed">0</span><label>Videos finished</label></div>
+      <div class="stat stat-solo"><span id="stat-committed">0</span><label>Videos finished</label></div>
     </section>
 
     <section class="modes">
@@ -43,6 +42,33 @@
         <div class="mode-sub" id="strict-sub">
           <span>Watch at least</span>
           <span class="minwatch"><input type="number" id="minWatchMin" min="1" max="60" /> min</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="aicard">
+        <div class="aicard-head">
+          <span class="aicard-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
+          </span>
+          <span class="aicard-titles">
+            <span class="aicard-title">Kill thumbnails</span>
+            <span class="aicard-sub">See what's inside, in plain words</span>
+          </span>
+          <input type="checkbox" class="switch" data-key="killThumbnails" />
+        </div>
+        <p class="aicard-desc">AI reads the transcript and tells you what a video is actually about — no clickbait thumbnails driving the choice.</p>
+        <div class="keyfield" id="keyfield">
+          <span class="keyfield-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 6 3 3"/><path d="m18.5 3.5 3 3"/></svg>
+          </span>
+          <input type="password" id="openaiKey" placeholder="Paste your OpenAI key" autocomplete="off" spellcheck="false" />
+          <span class="keyfield-badge" id="openai-status"></span>
+        </div>
+        <div class="keyfoot">
+          <span>Stays in your browser, sent only to OpenAI.</span>
+          <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">Get a key →</a>
         </div>
       </div>
     </section>
