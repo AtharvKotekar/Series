@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Series — calm, focused YouTube",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Replaces YouTube's feed with one focused video at a time. Watch in series, commit with strict mode, skip the noise.",
   "permissions": ["storage"],
   "host_permissions": [

@@ -2,3 +2,6 @@
 
 # Local tooling artifact (graphify knowledge graph)
 graphify-out/
+
+# Chrome Web Store package builds
+Series-v*.zip
